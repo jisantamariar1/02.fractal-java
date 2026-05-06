@@ -1,4 +1,5 @@
 package com.programacion.paralela;
+
 import org.lwjgl.*;
 import org.lwjgl.glfw.*;
 import org.lwjgl.opengl.*;
@@ -9,6 +10,7 @@ import java.nio.*;
 import static org.lwjgl.glfw.Callbacks.*;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL12.GL_BGRA;
 import static org.lwjgl.system.MemoryStack.*;
 import static org.lwjgl.system.MemoryUtil.*;
 
@@ -17,12 +19,27 @@ public class FractalMain {
     private long window;
     private int textureID;
 
+    private IntBuffer pixelBuffer;
+
     FractalCpu fractalCpu = new FractalCpu();
+    FractalSimd fractalSimd;
+
+    FPSCounter fpsCounter;
+    int modo = 1; //1-CPU; 2-SIMD
+
 
     public FractalMain() {
-        fractalCpu = new FractalCpu();
-    }
 
+        fractalCpu = new FractalCpu();
+        fractalSimd = new FractalSimd();
+
+        fpsCounter = new FPSCounter();
+
+        //posible error
+        pixelBuffer = BufferUtils.createIntBuffer(FractalParams.WIDTH*FractalParams.HEIGHT);
+
+
+    }
 
 
     public void run() {
@@ -43,7 +60,7 @@ public class FractalMain {
 
         GLFWErrorCallback.createPrint(System.err).set();
 
-        if ( !glfwInit() )
+        if (!glfwInit())
             throw new IllegalStateException("Unable to initialize GLFW");
 
         glfwDefaultWindowHints();
@@ -54,29 +71,40 @@ public class FractalMain {
         window = glfwCreateWindow(FractalParams.WIDTH, FractalParams.HEIGHT,
                 "Julia Set", NULL, NULL);
 
-        if ( window == NULL )
+        if (window == NULL)
             throw new RuntimeException("Failed to create the GLFW window");
 
 
         glfwSetKeyCallback(window, (window, key, scancode, action, mods) -> {
-            if ( key == GLFW_KEY_ESCAPE && action == GLFW_RELEASE )
+            if (key == GLFW_KEY_ESCAPE && action == GLFW_RELEASE)
                 glfwSetWindowShouldClose(window, true);
 
-            if(key==GLFW_KEY_UP && action==GLFW_RELEASE){
+            if (key == GLFW_KEY_UP && action == GLFW_RELEASE) {
                 FractalParams.max_iteraciones += 10;
             }
 
-            if(key==GLFW_KEY_DOWN && action==GLFW_RELEASE){
+            if (key == GLFW_KEY_DOWN && action == GLFW_RELEASE) {
                 FractalParams.max_iteraciones -= 10;
-                if(FractalParams.max_iteraciones<=0) FractalParams.max_iteraciones = 10;
+                if (FractalParams.max_iteraciones <= 0) FractalParams.max_iteraciones = 10;
+            }
+
+            if (key == GLFW_KEY_1 && action == GLFW_RELEASE) {
+                System.out.println("Modo Java CPU");
+                modo = 1;
+
+            }
+            if (key == GLFW_KEY_2 && action == GLFW_RELEASE) {
+                System.out.println("Modo C/C++ SIMD");
+                modo = 2;
+
             }
 
         });
 
         GLFWVidMode vidmode = glfwGetVideoMode(glfwGetPrimaryMonitor());
         glfwSetWindowPos(window,
-                (vidmode.width()-FractalParams.WIDTH)/2,
-                (vidmode.height()-FractalParams.HEIGHT)/2);
+                (vidmode.width() - FractalParams.WIDTH) / 2,
+                (vidmode.height() - FractalParams.HEIGHT) / 2);
 
 
         glfwMakeContextCurrent(window);
@@ -103,7 +131,6 @@ public class FractalMain {
         glLoadIdentity();
 
 
-
         glfwSwapInterval(1);
         //glfwMakeContextCurrent(window);//?lo comento?
         glfwShowWindow(window);
@@ -111,9 +138,9 @@ public class FractalMain {
         setupTexture();
 
 
-
         // Make the window visible
     }
+
     private void setupTexture() {
         textureID = glGenTextures();
         glBindTexture(GL_TEXTURE_2D, textureID);
@@ -139,7 +166,7 @@ public class FractalMain {
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
 
-        while ( !glfwWindowShouldClose(window) ) {
+        while (!glfwWindowShouldClose(window)) {
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
             paint();
@@ -154,17 +181,31 @@ public class FractalMain {
     }
 
     private void paint() {
-        System.out.println(fractalCpu.fpsCounter.update());
-        fractalCpu.julia_serial_2(FractalParams.xMin, FractalParams.yMin, FractalParams.xMax, FractalParams.yMax, FractalParams.WIDTH, FractalParams.HEIGHT);
+        int fps = fpsCounter.update();
+        System.out.println("FPS: " + fps);
+
+        pixelBuffer.clear();
+
+        //System.out.println(fractalCpu.fpsCounter.update());
+        if (modo == 1) {
+            fractalCpu.julia_serial_2(FractalParams.xMin, FractalParams.yMin, FractalParams.xMax, FractalParams.yMax, FractalParams.WIDTH, FractalParams.HEIGHT);
+            pixelBuffer.put(fractalCpu.pixelBuffer);
+        } else if (modo == 2) {
+            fractalSimd.juliaSimd();
+            pixelBuffer.put(fractalSimd.pixelBuffer.asIntBuffer());
+        }
+
+        pixelBuffer.flip();//resetea el indice a cero
 
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, textureID);
+
         glTexImage2D(GL_TEXTURE_2D, 0,
                 GL_RGB8,
                 FractalParams.WIDTH, FractalParams.HEIGHT, 0,
-                GL_RGBA,
+                GL_BGRA,//GL_RGBA <- pasamos de //con el import GL12.GL_BGRA para los colores azules
                 GL_UNSIGNED_BYTE,
-                fractalCpu.pixelBuffer
+                pixelBuffer
         );
 
         glBegin(GL_QUADS);
@@ -185,6 +226,9 @@ public class FractalMain {
         glEnd();
 
     }
+
+    //JNI //JNI (Java Native Interface) es un mecanismo de Java que te permite llamar código nativo (C/C++) desde Java y viceversa.
+    //public native void julia_simd(double x_min, double y_min);
 
     public static void main(String[] args) {
         new FractalMain().run();
