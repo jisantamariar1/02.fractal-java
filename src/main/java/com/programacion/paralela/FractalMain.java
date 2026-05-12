@@ -23,15 +23,17 @@ public class FractalMain {
 
     FractalCpu fractalCpu = new FractalCpu();
     FractalSimd fractalSimd;
+    FractalThread fractalThread;
 
     FPSCounter fpsCounter;
-    int modo = 1; //1-CPU; 2-SIMD
+    int modo = 1; //1-CPU; 2-SIMD; 3-THREADS
 
 
     public FractalMain() {
 
         fractalCpu = new FractalCpu();
         fractalSimd = new FractalSimd();
+        fractalThread = new FractalThread();
 
         fpsCounter = new FPSCounter();
 
@@ -47,6 +49,8 @@ public class FractalMain {
 
         init();
         loop();
+        // Limpieza de recursos
+        fractalThread.shutdown(); // <--
 
         glfwFreeCallbacks(window);
         glfwDestroyWindow(window);
@@ -97,6 +101,10 @@ public class FractalMain {
                 System.out.println("Modo C/C++ SIMD");
                 modo = 2;
 
+            }
+            if (key == GLFW_KEY_3 && action == GLFW_RELEASE) {
+                System.out.println("Modo Java Threads");
+                modo = 3;
             }
 
         });
@@ -193,6 +201,17 @@ public class FractalMain {
         } else if (modo == 2) {
             fractalSimd.juliaSimd();
             pixelBuffer.put(fractalSimd.pixelBuffer.asIntBuffer());
+        } else if (modo == 3) {
+            fractalThread.julia_threads(
+                    FractalParams.xMin,
+                    FractalParams.yMin,
+                    FractalParams.xMax,
+                    FractalParams.yMax,
+                    FractalParams.WIDTH,
+                    FractalParams.HEIGHT
+            );
+
+            pixelBuffer.put(fractalThread.pixelBuffer);
         }
 
         pixelBuffer.flip();//resetea el indice a cero

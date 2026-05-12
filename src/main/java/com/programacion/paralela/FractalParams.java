@@ -33,6 +33,24 @@ public class FractalParams {
             0xFFF0F0FF,
             0xFFFFFFFF  // blanco
     };
+    public static final int[] colorRamp2 = {
+            0xFF202000, // amarillo muy oscuro
+            0xFF404000,
+            0xFF606000,
+            0xFF808000,
+            0xFFA0A000,
+            0xFFC0C000,
+            0xFFFFFF00, // amarillo puro
+            0xFFFFFF20,
+            0xFFFFFF40,
+            0xFFFFFF60,
+            0xFFFFFF80,
+            0xFFFFFFA0,
+            0xFFFFFFC0,
+            0xFFFFFFE0,
+            0xFFFFFFF0,
+            0xFFFFFFFF  // blanco
+    };
 
 //    public static final int[] colorRamp = {
 //            (0xFFFFCCFF),
